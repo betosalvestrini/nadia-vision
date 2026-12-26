@@ -199,3 +199,26 @@ class OpticalMemoryIndex:
 
         scored.sort(key=lambda pair: (-pair[0], pair[1].created_at))
         return [page for _, page in scored[:limit]]
+
+    def recall_with_ocr(
+        self,
+        query: str,
+        worker: OcrSkillWorker | None = None,
+        session_id: str | None = None,
+        limit: int = 3,
+    ) -> list[tuple[ArchivedContextPage, RecallResult | None]]:
+        """Search archived pages and optionally run transient OCR on matched PNG files."""
+        matches = self.search(query, session_id=session_id, limit=limit)
+        if not matches and worker is not None:
+            # When index summaries are intentionally blank (pure optical recall), inspect latest.
+            matches = self.list_pages(session_id=session_id)[-limit:]
+
+        results: list[tuple[ArchivedContextPage, RecallResult | None]] = []
+        for page in matches:
+            img_path = Path(page.image_path)
+            if worker is not None and img_path.is_file():
+                rec = worker.extract_text(img_path, page.page_id)
+                results.append((page, rec))
+            else:
+                results.append((page, None))
+        return results
