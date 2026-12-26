@@ -190,15 +190,18 @@ class OpticalMemoryIndex:
         if not tokens:
             return candidates[-limit:]
 
-        scored: list[tuple[int, ArchivedContextPage]] = []
+        scored: list[tuple[int, int, ArchivedContextPage]] = []
         for page in candidates:
             haystack = " ".join([page.page_id, page.summary, *page.tags]).lower()
-            score = sum(1 for tok in tokens if tok in haystack)
+            hay_tokens = set(haystack.replace("_", " ").split())
+            exact_hits = sum(2 for tok in tokens if tok in hay_tokens)
+            sub_hits = sum(1 for tok in tokens if tok in haystack and tok not in hay_tokens)
+            score = exact_hits + sub_hits
             if score > 0:
-                scored.append((score, page))
+                scored.append((exact_hits, score, page))
 
-        scored.sort(key=lambda pair: (-pair[0], pair[1].created_at))
-        return [page for _, page in scored[:limit]]
+        scored.sort(key=lambda pair: (-pair[0], -pair[1], pair[2].created_at))
+        return [page for _, _, page in scored[:limit]]
 
     def recall_with_ocr(
         self,

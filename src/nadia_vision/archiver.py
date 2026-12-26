@@ -142,7 +142,11 @@ def archive_conversation_turns(
             body_lines.append(f"{role}: {content}")
         body = "\n".join(body_lines)
 
-    prefix = page_id_prefix or f"{session_id}_{turn_range.replace('-', '_')}"
+    if page_id_prefix is not None:
+        prefix = page_id_prefix
+    else:
+        body_digest = hashlib.sha256(body.encode("utf-8")).hexdigest()[:8]
+        prefix = f"{session_id}_{turn_range.replace('-', '_')}_{body_digest}"
     pages_dir = index.archive_dir / "pages"
     r = renderer if renderer is not None else ConversationPageRenderer()
     rendered = r.render_pages(
