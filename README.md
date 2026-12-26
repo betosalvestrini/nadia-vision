@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="assets/logo.jpg" alt="nadia-vision Pixel-Art Shiba Inu Logo" width="180" />
+</p>
+
 # nadia-vision
 
 **N.A.D.I.A. Layer 5 (Service 5) — Knowledge & Dynamic Optical Context Recall**
