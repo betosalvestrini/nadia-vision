@@ -4,11 +4,25 @@ from __future__ import annotations
 
 import json
 import os
+import re
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Protocol
 
 from pydantic import BaseModel, Field
+
+_STOP_WORDS: frozenset[str] = frozenset(
+    {
+        "the", "a", "an", "and", "or", "but", "if", "then", "so", "as", "at", "by", "in", "on",
+        "of", "to", "for", "from", "with", "about", "into", "over", "after", "before", "we",
+        "you", "i", "me", "my", "our", "your", "us", "it", "its", "this", "that", "these",
+        "those", "is", "are", "was", "were", "be", "been", "being", "do", "does", "did", "have",
+        "has", "had", "can", "could", "would", "should", "will", "shall", "may", "might", "what",
+        "when", "where", "which", "who", "how", "why", "last", "previous", "earlier", "recall",
+        "remember", "conversation", "conversations", "chat", "chats", "talked", "discussed",
+        "said", "told", "asked", "please", "tell",
+    }
+)
 
 OPTICAL_RECALL_TOOL_SCHEMA: dict[str, Any] = {
     "type": "function",
@@ -179,29 +193,41 @@ class OpticalMemoryIndex:
             return [p for p in pages if p.session_id == session_id]
         return pages
 
+    def recent(
+        self,
+        session_id: str | None = None,
+        limit: int = 3,
+    ) -> list[ArchivedContextPage]:
+        """Return the most recently archived pages (newest first)."""
+        candidates = self.list_pages(session_id=session_id)
+        candidates.sort(key=lambda p: p.created_at, reverse=True)
+        return candidates[:limit]
+
     def search(
         self,
         query: str,
         session_id: str | None = None,
         limit: int = 5,
     ) -> list[ArchivedContextPage]:
-        tokens = [t for t in query.lower().split() if t]
-        candidates = self.list_pages(session_id=session_id)
+        raw_tokens = re.findall(r"[a-z0-9_\-]+", query.lower())
+        tokens = [t for t in raw_tokens if len(t) > 1 and t not in _STOP_WORDS]
         if not tokens:
-            return candidates[-limit:]
+            # Generic recency query (e.g., "recall the last conversation we had") -> newest pages.
+            return self.recent(session_id=session_id, limit=limit)
 
-        scored: list[tuple[int, int, ArchivedContextPage]] = []
+        candidates = self.list_pages(session_id=session_id)
+        scored: list[tuple[int, int, str, ArchivedContextPage]] = []
         for page in candidates:
             haystack = " ".join([page.page_id, page.summary, *page.tags]).lower()
-            hay_tokens = set(haystack.replace("_", " ").split())
+            hay_tokens = set(re.findall(r"[a-z0-9]+", haystack.replace("_", " ")))
             exact_hits = sum(2 for tok in tokens if tok in hay_tokens)
             sub_hits = sum(1 for tok in tokens if tok in haystack and tok not in hay_tokens)
             score = exact_hits + sub_hits
             if score > 0:
-                scored.append((exact_hits, score, page))
+                scored.append((exact_hits, score, page.created_at, page))
 
-        scored.sort(key=lambda pair: (-pair[0], -pair[1], pair[2].created_at))
-        return [page for _, _, page in scored[:limit]]
+        scored.sort(key=lambda pair: (pair[0], pair[1], pair[2]), reverse=True)
+        return [page for _, _, _, page in scored[:limit]]
 
     def recall_with_ocr(
         self,
@@ -214,7 +240,7 @@ class OpticalMemoryIndex:
         matches = self.search(query, session_id=session_id, limit=limit)
         if not matches and worker is not None:
             # When index summaries are intentionally blank (pure optical recall), inspect latest.
-            matches = self.list_pages(session_id=session_id)[-limit:]
+            matches = self.recent(session_id=session_id, limit=limit)
 
         results: list[tuple[ArchivedContextPage, RecallResult | None]] = []
         for page in matches:

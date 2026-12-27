@@ -132,3 +132,30 @@ def test_onnx_ppocr_subprocess_if_available(tmp_path: Path) -> None:
         "onnx-ppocr", rec.transient_ram_mb, worker.last_leaked_ram_mb
     )
     assert gate.overall_pass is True
+
+
+def test_optical_search_stop_words_and_recency(tmp_path: Path) -> None:
+    idx = OpticalMemoryIndex(archive_dir=tmp_path / "arc")
+    idx.archive_page(
+        "bench-old",
+        "bench",
+        "0-1",
+        tmp_path / "old.png",
+        tags=["benchmark"],
+        summary="The internal telemetry collector listens on TCP port 49283.",
+    )
+    idx.archive_page(
+        "comp-new",
+        "companion",
+        "1-4",
+        tmp_path / "new.png",
+        tags=["companion", "chat"],
+        summary="We planned a picnic in Retiro Park.",
+    )
+    # Stop-word-only recall query must return newest companion chat, not stale bench page.
+    hits = idx.search("Can you recall the last conversation we had?", session_id="companion")
+    assert len(hits) == 1
+    assert hits[0].page_id == "comp-new"
+
+    # Unrelated content token must return [] instead of matching stop words.
+    assert idx.search("totally unrelated xyz999") == []
