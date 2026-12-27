@@ -79,7 +79,9 @@ Measured on Snapdragon X Plus (`15.60 GiB` RAM, Windows 11 ARM64) using identica
 | Ollama `0.40.26` (`num_ctx=8192`) | `9/10` | `2/3` | `2.886 GiB` | `247.49 s` |
 | **`nadia-vision` (`-c 4096` + `q8_0 -fa on -np 1 --no-repack`)** | **`10/10`** | **`3/3`** | **`2.293 GiB`** | **`16.67 s`** |
 
-- **Zero-residency proof (`winrt`):** `SubprocessOcrWorker` retains **`0.0 MB`** in the parent process after exit (`51.43 MB` peak child, `38.1 ms`/page, `Gate 5 PASS`) vs. persistent in-process `winrt` retaining **`+13.42 MB`** after `gc` + idle.
+- **Zero-residency proof (`winrt` & cross-platform `onnx-ppocr`):**
+  - **`winrt` (Windows native):** **`10/10` recall**, **`52.9 MB`** peak transient child, **`0.1 MB`** max leak, **`36.1 ms`/page** (`Gate 5 PASS`; vs. persistent in-process `winrt` retaining **`+13.42 MB`** after `gc` + idle).
+  - **`onnx-ppocr` (cross-platform pure `onnxruntime + pillow + numpy`, zero OpenCV/Tesseract):** **`10/10` recall**, **`111.5 MB`** peak transient child (`<= 200 MB`), **`0.3 MB`** max leak (`<= 5 MB`), **`330.2 ms`/page** (`Gate 5 PASS`). Pre-download via `ensure_ppocr_onnx_model()` or `nadia vision setup` (`7.83 MB` `rec.onnx` + `dict.txt`).
 - **Disk vs. RAM:** `149.17 KB` PNG archive vs. **`700.0 MiB` `f16` KV RAM** (`4,805×` smaller).
 - Full data & methodology: [`layer5_vision.md`](https://github.com/betosalvestrini/NADIA/blob/main/docs/benchmarks/layers/layer5_vision.md).
 

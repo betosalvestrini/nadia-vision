@@ -70,3 +70,65 @@ def test_render_png_pagination_and_subprocess_ocr(tmp_path: Path) -> None:
             worker.last_engine or "winrt", rec.transient_ram_mb, worker.last_leaked_ram_mb
         )
         assert gate.overall_pass is True
+
+
+def test_ppocr_line_segmenter_and_ctc_decoder() -> None:
+    import numpy as np
+    import pytest
+
+    pytest.importorskip("numpy")
+    from nadia_vision.ocr_worker import _ctc_decode, _segment_text_lines
+
+    # Synthetic page with a 2 px full-width header rule + 2 text bands
+    page = np.full((120, 400), 255, dtype=np.uint8)
+    page[10:26, 20:200] = 0  # line 1
+    page[36:38, 10:390] = 80  # horizontal divider rule (must be filtered out)
+    page[56:72, 20:240] = 0  # line 2
+    crops = _segment_text_lines(page)
+    assert len(crops) == 2
+
+    # CTC decode: blank=0, 'a'=1, 'b'=2, 'c'=3, trailing space=4
+    dict_lines = ["a", "b", "c"]
+    logits = np.full((8, 5), -5.0, dtype=np.float32)
+    seq = [0, 1, 1, 0, 2, 4, 3, 0]  # -> "ab c"
+    for t, cls_idx in enumerate(seq):
+        logits[t, cls_idx] = 5.0
+    assert _ctc_decode(logits, dict_lines) == "ab c"
+
+
+def test_onnx_ppocr_subprocess_if_available(tmp_path: Path) -> None:
+    import pytest
+
+    pytest.importorskip("PIL")
+    pytest.importorskip("onnxruntime")
+    pytest.importorskip("numpy")
+    from nadia_vision import (
+        ConversationPageRenderer,
+        OpticalMemoryIndex,
+        SubprocessOcrWorker,
+        archive_conversation_turns,
+    )
+    from nadia_vision.ocr_worker import default_ppocr_dir
+
+    if not (default_ppocr_dir() / "rec.onnx").is_file():
+        pytest.skip("onnx-ppocr model not downloaded yet (run 'nadia vision setup')")
+
+    idx = OpticalMemoryIndex(archive_dir=tmp_path / "arc")
+    pages = archive_conversation_turns(
+        idx,
+        session_id="s-ppocr",
+        turns=[{"role": "user", "content": "The secret build token is KYOTO-42."}],
+        turn_range="1-1",
+        tags=["token"],
+        summary="",
+        renderer=ConversationPageRenderer(max_lines_per_page=20),
+    )
+    worker = SubprocessOcrWorker(engine="onnx-ppocr")
+    rec = worker.extract_text(Path(pages[0].image_path), pages[0].page_id)
+    assert worker.last_engine == "onnx-ppocr"
+    assert "KYOTO-42" in rec.extracted_text or "KYOTO" in rec.extracted_text
+    assert rec.reclaimed is True
+    gate = evaluate_optical_recall_gate(
+        "onnx-ppocr", rec.transient_ram_mb, worker.last_leaked_ram_mb
+    )
+    assert gate.overall_pass is True
