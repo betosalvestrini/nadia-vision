@@ -67,6 +67,22 @@ print("Gate 5 pass:", gate.overall_pass)
 | `OcrSkillWorker` | Protocol for pluggable transient OCR workers (`Indra`, `Myna`, `franken_ocr`, `RapidOCR`, `PaddleOCR`) |
 | `evaluate_optical_recall_gate(...)` | Gate 5 validator for RAM spikes and zero leaked worker memory |
 
+## Real-Hardware Comparison vs Raw `llama.cpp` & Ollama
+
+Measured on Snapdragon X Plus (`15.60 GiB` RAM, Windows 11 ARM64) using identical non-thinking `Llama-3.2-3B-Instruct-Q4_K_M.gguf` weights across 10 archived engineering pages (`6,400` tokens total, exceeding `-c 4096`), with **zero codes stored in index summaries**:
+
+| Stack | Recall (`10Q`) | Early (`p1–p3`) | Steady RSS | Total Time (`10Q`) |
+| :--- | :---: | :---: | ---: | ---: |
+| Raw `llama.cpp` (`f16`, `-c 4096`) | `5/10` | `0/3` | `4.287 GiB` | `32.76 s` |
+| Raw `llama.cpp` (`f16`, `-c 8192`) | `9/10` | `2/3` | `4.725 GiB` | `81.51 s` |
+| Ollama `0.40.26` (`num_ctx=4096`) | `5/10` | `0/3` | `2.448 GiB` | `121.82 s` |
+| Ollama `0.40.26` (`num_ctx=8192`) | `9/10` | `2/3` | `2.886 GiB` | `247.49 s` |
+| **`nadia-vision` (`-c 4096` + `q8_0 -fa on -np 1 --no-repack`)** | **`10/10`** | **`3/3`** | **`2.293 GiB`** | **`16.67 s`** |
+
+- **Zero-residency proof (`winrt`):** `SubprocessOcrWorker` retains **`0.0 MB`** in the parent process after exit (`51.43 MB` peak child, `38.1 ms`/page, `Gate 5 PASS`) vs. persistent in-process `winrt` retaining **`+13.42 MB`** after `gc` + idle.
+- **Disk vs. RAM:** `149.17 KB` PNG archive vs. **`700.0 MiB` `f16` KV RAM** (`4,805×` smaller).
+- Full data & methodology: [`layer5_vision.md`](https://github.com/betosalvestrini/NADIA/blob/main/docs/benchmarks/layers/layer5_vision.md).
+
 ## Ecosystem
 
 | Layer | Repository | Role |
