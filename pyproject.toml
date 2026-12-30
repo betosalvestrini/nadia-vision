@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "nadia-vision"
-version = "0.4.0"
+version = "0.5.0"
 description = "N.A.D.I.A. Layer 5 (Service 5): Dynamic optical context recall and zero-residency OCR skill index."
 readme = "README.md"
 license = { file = "LICENSE" }

@@ -147,17 +147,37 @@ class OpticalMemoryIndex:
         )
         self.archive_dir = Path(base)
         self.index_path = self.archive_dir / "index.json"
+        self._cache_mtime_ns: int | None = None
+        self._cache_pages: list[ArchivedContextPage] | None = None
 
     def _load(self) -> list[ArchivedContextPage]:
         if not self.index_path.exists():
+            self._cache_mtime_ns = None
+            self._cache_pages = []
             return []
+        try:
+            mtime_ns = self.index_path.stat().st_mtime_ns
+        except OSError:
+            return []
+        if self._cache_pages is not None and self._cache_mtime_ns == mtime_ns:
+            return list(self._cache_pages)
         raw = json.loads(self.index_path.read_text(encoding="utf-8"))
-        return [ArchivedContextPage.model_validate(item) for item in raw]
+        pages = [ArchivedContextPage.model_validate(item) for item in raw]
+        self._cache_mtime_ns = mtime_ns
+        self._cache_pages = pages
+        return list(pages)
 
     def _save(self, pages: list[ArchivedContextPage]) -> None:
         self.archive_dir.mkdir(parents=True, exist_ok=True)
         payload = [p.model_dump(mode="json") for p in pages]
-        self.index_path.write_text(json.dumps(payload, indent=2), encoding="utf-8")
+        tmp = self.index_path.with_name(f".{self.index_path.name}.{os.getpid()}.tmp")
+        tmp.write_text(json.dumps(payload, indent=2), encoding="utf-8")
+        os.replace(tmp, self.index_path)
+        try:
+            self._cache_mtime_ns = self.index_path.stat().st_mtime_ns
+        except OSError:
+            self._cache_mtime_ns = None
+        self._cache_pages = list(pages)
 
     def archive_page(
         self,

@@ -17,7 +17,7 @@ from nadia_vision.optical_recall import (
     evaluate_optical_recall_gate,
 )
 
-__version__ = "0.4.0"
+__version__ = "0.5.0"
 
 __all__ = [
     "OPTICAL_RECALL_TOOL_SCHEMA",

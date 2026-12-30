@@ -249,9 +249,17 @@ def run_ocr_in_process(image_path: Path, engine: str = "auto") -> dict[str, Any]
         text = _onnx_ppocr_ocr(image_path)
     elif chosen == "tesseract":
         text = _tesseract_ocr(image_path)
+    elif chosen == "apple_vision":
+        if sys.platform != "darwin":
+            raise RuntimeError("apple_vision OCR is only available on macOS.")
+        raise RuntimeError(
+            "apple_vision OCR requires optional PyObjC Vision bindings; "
+            "use 'onnx-ppocr' or 'tesseract' as cross-platform fallback."
+        )
     else:
         raise ValueError(
-            f"Unsupported OCR engine '{engine}'. Use 'auto', 'winrt', 'onnx-ppocr', or 'tesseract'."
+            f"Unsupported OCR engine '{engine}'. "
+            "Use 'auto', 'winrt', 'onnx-ppocr', 'tesseract', or 'apple_vision'."
         )
 
     return {
@@ -355,7 +363,9 @@ def _main() -> None:
     parser = argparse.ArgumentParser(description="N.A.D.I.A. transient OCR worker subprocess")
     parser.add_argument("image_path", type=Path)
     parser.add_argument(
-        "--engine", default="auto", choices=["auto", "winrt", "onnx-ppocr", "tesseract"]
+        "--engine",
+        default="auto",
+        choices=["auto", "winrt", "onnx-ppocr", "tesseract", "apple_vision"],
     )
     args = parser.parse_args()
     result = run_ocr_in_process(args.image_path, engine=args.engine)
